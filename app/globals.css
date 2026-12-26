@@ -1121,14 +1121,16 @@ button.record:is(:hover, :focus-visible) .sorted {
     margin-top: 14px;
     border: 1px solid #cccac5;
     border-radius: 16px;
-    padding: 12px;
-    gap: 6px 4px;
+    padding: 9px 12px 5px;
+    gap: 4px;
     background: white;
   }
   div.record strong {
+    font-size: 18px;
+    gap: 6px;
     font-weight: 650;
-    letter-spacing: -0.03em;
-    padding: 0 2px 10px;
+    letter-spacing: -0.02em;
+    padding: 0 0 6px;
     border-bottom: var(--rule);
     margin-bottom: 2px;
   }
@@ -1136,15 +1138,17 @@ button.record:is(:hover, :focus-visible) .sorted {
     color: var(--ink);
   }
   div.record > span {
-    padding: 8px 6px;
+    padding: 5px 6px;
     font-weight: 600;
-    font-size: clamp(15px, 4.3vw, 18px);
-    letter-spacing: -0.035em;
+    font-size: clamp(16px, 4.6vw, 19px);
+    letter-spacing: -0.02em;
+    line-height: 1.35;
   }
   div.record small {
-    color: #494945;
+    margin-bottom: 2px;
+    color: #41413e;
     font:
-      500 13px/1.45 "Inter Variable",
+      500 14px/1.35 "Inter Variable",
       var(--font);
     letter-spacing: -0.015em;
   }
@@ -1183,12 +1187,12 @@ button.record:is(:hover, :focus-visible) .sorted {
   .service-heat {
     grid-column: 1/-1;
     border-top: var(--rule);
-    padding: 9px 6px 0;
+    padding: 7px 6px 0;
     margin-top: 2px;
   }
   .service-heat .line {
-    font-size: 12px;
-    color: #494945;
+    font-size: 13px;
+    color: #41413e;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
