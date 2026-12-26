@@ -1,5 +1,7 @@
 # Relay — Morning briefing
 
+[Open the live dashboard](https://relay-morning-briefing.vercel.app) · [View the usage API](https://relay-morning-briefing.vercel.app/api/usage)
+
 Relay helps an operations lead decide which service to investigate first. It covers eight services from October 1–30, 2026. Built with Next.js, React and Codex using the [assignment dataset](https://hiring.id8devhub.com/datasets/service-usage.json).
 
 ## Run locally
