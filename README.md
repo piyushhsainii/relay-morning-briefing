@@ -1,21 +1,48 @@
 # Relay — Morning briefing
 
-Use Node 22.14+ with npm. In this directory run `node run.mjs`. It installs locked dependencies on first run and starts Next.js on loopback. Open the URL printed in the terminal. No keys or database required.
+Relay helps an operations lead decide which service to investigate first. It covers eight services from October 1–30, 2026. Built with Next.js, React and Codex using the [assignment dataset](https://hiring.id8devhub.com/datasets/service-usage.json).
 
-Run `node --test tests/report.test.mjs` for analytics checks. For production after installing dependencies, use `node node_modules/next/dist/bin/next build --webpack` followed by `node node_modules/next/dist/bin/next start`.
+## Run locally
 
-## Reading the dashboard
+Use Node.js 22.14 or newer with npm. From the repository root, run
 
-The full 30 days open by default. The headline compares the latest seven days with the previous seven, shortening both windows equally for selections under 14 days. Inspect a service to filter everything. Search only narrows the breakdown. Tap a daily mark for its value.
+```sh
+node run.mjs
+```
 
-## Implementation
+The first run downloads the locked dependencies with `npm ci`. Open the loopback URL printed in the terminal. No database, API keys or environment file needed.
 
-The App Router page and GET /api/usage share lib/data.js. Both are prerendered from the supplied snapshot to avoid a client request on first load. Rebuild after replacing the JSON. The API returns normalized rows and cleanup notes. Client-side filtering and comparisons in lib/report.mjs run over 239 records. No external monitoring service is involved.
+## What to look for
 
-- usage.mjs keeps the first record per date, normalized service and region. The Oct 12 payments duplicate is dropped. Oct 19 Payments-API conflicts with an existing payments record. We exclude that row without guessing that it belongs to the absent web-gateway.
-- Two unknown p95 readings stay null. The negative Search charge on Oct 9 may be a credit. It is excluded from reported spend pending confirmation. Valid fields remain usable. Cost sums use integer cents.
-- Traffic-weighted error rate is errors divided by requests. Missing days are excluded from totals and block comparisons. The daily peak is the maximum reported service p95. A global percentile cannot be recovered from these aggregates.
-- Each service has one region in this sample. Error rate must rise by at least 25% relative and 0.25 percentage points absolute. The median of daily p95 readings must rise by at least 30% and 100 ms for a latency flag. Either qualifies. Missing latency suppresses only that comparison. Services triggering both rank first, then by error rate increase.
-- These are screening thresholds. I would replace them with service-specific objectives agreed with operations and validate against incident history before alerting anyone.
+Start with **Search**. Its error rate rose from 0.84% on October 17–23 to 2.70% on October 24–30. The increase is 1.85 percentage points using unrounded values. Search also recorded the highest p95 on October 30 at 1,389 ms.
 
-The design board and theme.css document the Paper & Ink visual system.
+| Metric | How to read it |
+| --- | --- |
+| Error rate | Total errors divided by total requests across the selection. The ring shows one segment per comparable service. Orange means its error rate rose. |
+| Highest p95 latency | Highest available service p95 on the last selected date. The daily summaries cannot produce a global percentile. A missing last-day reading stays blank. |
+| Reported cost | Sum of valid charges in integer cents. An asterisk marks a partial service total. |
+
+The observation ranks error-rate changes across the last two equal periods in the selection, up to seven days each. For a seven-day selection it compares the last three days with the preceding three. Services missing a day in either period are excluded. If no rate rose, the card shows the largest decline or reports no change. These are measured differences, with no assumed alert thresholds.
+
+Use the service and date filters to update the dashboard. Desktop rows toggle the service filter. Mobile uses the filter beside search. Search narrows just the breakdown. Desktop sparklines use each service’s own scale. The heatmap uses a shared scale, with a cross for missing data. On mobile, drag along the strip inside a service card to inspect a date.
+
+## API and cleanup
+
+The browser requests `GET /api/usage` and offers a retry on failure. The [route](app/api/usage/route.js) serves `{ rows, notes }` from the supplied snapshot. Next.js generates the response at build time. Rebuild after changing the data. [Cleanup](usage.mjs) runs before [filtering and comparisons](lib/report.mjs).
+
+The 241 source records yield 239 usable records and six cleanup notes.
+
+- Service names are lowercased. For each date, service and region, the first row wins. One exact payments duplicate on October 12 was removed.
+- On October 19, `Payments-API` conflicts with an earlier payments entry. The conflicting entry was excluded. There is no confirmed `web-gateway` record for that day, so no traffic was reassigned or estimated.
+- Missing p95 values for media-resize on October 5 and auth-api on October 15 stay null. Other fields remain usable.
+- Search’s negative October 9 charge could be a credit. Its cost is excluded pending confirmation. The remaining reported spend totals $16,713.25.
+
+## Verification
+
+Run the data tests with `node --test tests/report.test.mjs`. They cover cleanup, weighted rates, comparison windows, filtering and missing latency. To verify the API manually, open `/api/usage` on the running server and compare the row count above. Filter to Reports and check that October 30 shows 1,022 ms. Reset to restore all eight services.
+
+For a production build after installation, run `node node_modules/next/dist/bin/next build --webpack` followed by `node node_modules/next/dist/bin/next start`. Set `SITE_URL` to the public origin before building for deployment if the hosting platform does not provide a Vercel domain.
+
+## What I would change next
+
+I would add a reconciliation view for conflicting records. An operator could inspect both October 19 entries side by side and confirm the correct service before updating the totals. The current first-row rule depends on input order.

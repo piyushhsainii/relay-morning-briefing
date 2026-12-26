@@ -1,106 +1,203 @@
 import { useState } from "react";
-import { metrics, dateLabel, percent } from "../lib/report.mjs";
+import { dateLabel, percent } from "../lib/report.mjs";
 
-export function Plot({ values, dates, metric, hero = false }) {
-  const [cursor, setCursor] = useState(null);
-  const high = Math.max(0, ...values.filter((v) => v != null));
-  const peak = values.indexOf(high);
-  const current = cursor ?? (hero ? peak : values.length - 1);
-  const format = metrics[metric][1];
-  const i = Math.min(values.length - 1, Math.max(0, current));
+export function RateLine({ group }) {
+  const values = group.series.map((r) =>
+    r?.requests ? (100 * r.errors) / r.requests : null,
+  );
+  const max = Math.max(...values, 0) || 1;
+  const x = (i) =>
+    values.length === 1 ? 40 : 3 + (i * 74) / (values.length - 1);
+  const y = (v) => 24 - (20 * v) / max;
   return (
-    <div className={hero ? "plot inverse" : "plot"}>
-      <div className="line">
-        <strong>{hero ? metrics[metric][0] : "Daily readings"}</strong>
-        <span>
-          {dateLabel(dates[i])} · {format(values[i])}
-        </span>
-      </div>
-      <div className="stems" onMouseLeave={() => setCursor(null)}>
-        {values.map((v, j) => (
-          <button
-            key={dates[j]}
-            className={j === i ? "active" : ""}
-            aria-label={dateLabel(dates[j]) + " " + format(v)}
-            onFocus={() => setCursor(j)}
-            onBlur={() => setCursor(null)}
-            onPointerEnter={() => setCursor(j)}
-            onClick={() => setCursor(j)}
-          >
-            {v != null ? (
-              <i style={{ height: 4 + (83 * v) / (high || 1) + "%" }} />
-            ) : (
-              <em>–</em>
-            )}
-          </button>
-        ))}
-      </div>
-      <div className="axis">
-        {dates.map(
-          (d, j) =>
-            [0, Math.floor((dates.length - 1) / 2), dates.length - 1].includes(
-              j,
-            ) && <span key={d}>{dateLabel(d)}</span>,
-        )}
-      </div>
-    </div>
+    <svg className="rate-line" aria-hidden="true" viewBox="0 0 80 28">
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+        d={values
+          .map((v, i) =>
+            v == null
+              ? ""
+              : (values[i - 1] == null ? "M" : "L") + x(i) + " " + y(v),
+          )
+          .join(" ")}
+      />
+      {values.map(
+        (v, i) =>
+          v != null &&
+          values[i + 1] == null && (
+            <circle
+              key={i}
+              cx={x(i)}
+              cy={y(v)}
+              r="2.8"
+              fill={group.trend?.delta > 0 ? "var(--accent)" : "currentColor"}
+            />
+          ),
+      )}
+    </svg>
   );
 }
 
-export function Mini({ values, bars = false }) {
-  const high = Math.max(...values, 0) || 1;
+function dailyRate(row) {
+  return row?.requests ? (100 * row.errors) / row.requests : null;
+}
+
+export function heatMaximum(groups) {
+  return Math.max(0, ...groups.flatMap((g) => g.series.map(dailyRate)));
+}
+
+function heatColor(value, max) {
+  return value === null
+    ? "transparent"
+    : "rgba(28,28,26," + (0.12 + (0.88 * value) / (max || 1)) + ")";
+}
+
+export function ServiceHeatmap({ group, dates, maxRate }) {
+  const [index, setIndex] = useState(null);
+  const values = group.series.map(dailyRate);
+  const last = dates.length - 1;
+  const active = index ?? last;
+  const label = (i) =>
+    dateLabel(dates[i]) +
+    " · " +
+    (values[i] == null ? "Missing" : percent(values[i]));
+  function select(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIndex(
+      Math.min(
+        last,
+        Math.max(
+          0,
+          Math.floor(((e.clientX - rect.left) * dates.length) / rect.width),
+        ),
+      ),
+    );
+  }
   return (
-    <div aria-hidden className={bars ? "mini bars" : "mini"}>
-      {values.map((v, i) => (
-        <i
-          key={i}
-          style={{
-            height: v == null ? 0 : 6 + (90 * v) / high + "%",
-            visibility: v == null ? "hidden" : "visible",
-          }}
-        />
-      ))}
+    <div className="service-heat">
+      <div className="line">
+        <span>Daily error rate</span>
+        <span>
+          {index === null && last > 0
+            ? dateLabel(dates[0]) + " – " + dateLabel(dates[last])
+            : label(active)}
+        </span>
+      </div>
+      <div
+        className="strip"
+        role="slider"
+        aria-label={group.name + " daily error rate"}
+        aria-valuemin={1}
+        aria-valuemax={dates.length}
+        aria-valuenow={active + 1}
+        aria-valuetext={label(active)}
+        tabIndex={0}
+        onFocus={() => setIndex((i) => i ?? last)}
+        onBlur={() => setIndex(null)}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          select(e);
+        }}
+        onPointerMove={(e) => {
+          if (e.buttons) select(e);
+        }}
+        onKeyDown={(e) => {
+          const keys = {
+            ArrowLeft: active - 1,
+            ArrowDown: active - 1,
+            ArrowRight: active + 1,
+            ArrowUp: active + 1,
+            Home: 0,
+            End: last,
+          };
+          if (Object.hasOwn(keys, e.key)) {
+            e.preventDefault();
+            setIndex(Math.max(0, Math.min(last, keys[e.key])));
+          }
+          if (e.key === "Escape") setIndex(null);
+        }}
+      >
+        {values.map((v, i) => (
+          <span
+            key={dates[i]}
+            aria-hidden="true"
+            data-selected={index === i}
+            style={{ background: heatColor(v, maxRate) }}
+          >
+            {v === null ? "×" : ""}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
 
 export function Matrix({ groups, dates, inspect }) {
+  const maxRate = heatMaximum(groups);
   const [read, setRead] = useState(null);
+  function show(e, row, col, label) {
+    const box = e.currentTarget.getBoundingClientRect();
+    const panel = e.currentTarget.closest(".matrix").getBoundingClientRect();
+    const left = Math.max(
+      124,
+      Math.min(panel.width - 124, box.left + box.width / 2 - panel.left),
+    );
+    setRead({ row, col, label, left, top: box.top - panel.top - 8 });
+  }
   return (
-    <section className="matrix">
+    <section
+      className="matrix"
+      onPointerLeave={() => setRead(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setRead(null);
+      }}
+    >
       <div className="line">
         <h2>Error rate by service</h2>
-        <small>{read || "Daily error rate"}</small>
+        <small>Daily error rate</small>
       </div>
-      <div className="scroll">
-        <div style={{ minWidth: 130 + dates.length * 16 }}>
-          {groups.map((g) => (
-            <div className="heat" key={g.name}>
-              <button onClick={() => inspect(g.name)}>{g.name}</button>
+      {read && (
+        <div className="heat-tip" style={{ left: read.left, top: read.top }}>
+          {read.label}
+        </div>
+      )}
+      <div className="scroll" onScroll={() => setRead(null)}>
+        <div style={{ minWidth: 134 + dates.length * 23 }}>
+          <div className="heat date-axis" aria-hidden="true">
+            <span>{dateLabel(dates[0]).split(" ")[0]}</span>
+            {dates.map((d, j) => (
+              <span key={d} className={read?.col === j ? "lit" : ""}>
+                {Number(d.slice(-2))}
+              </span>
+            ))}
+          </div>
+          {groups.map((g, i) => (
+            <div className="heat" data-lit={read?.row === i} key={g.name}>
+              {inspect ? (
+                <button onClick={() => inspect(g.name)}>{g.name}</button>
+              ) : (
+                <span className="heat-name">{g.name}</span>
+              )}
               {g.series.map((r, j) => {
-                const value = r?.requests
-                  ? (100 * r.errors) / r.requests
-                  : null;
+                const value = dailyRate(r);
                 const label =
                   g.name + " · " + dateLabel(dates[j]) + " · " + percent(value);
                 return (
                   <button
                     key={dates[j]}
                     aria-label={label}
-                    onPointerEnter={() => setRead(label)}
-                    onFocus={() => setRead(label)}
-                    onClick={() => setRead(label)}
+                    onPointerEnter={(e) => show(e, i, j, label)}
+                    onFocus={(e) => show(e, i, j, label)}
+                    onBlur={() => setRead(null)}
+                    onClick={(e) => show(e, i, j, label)}
+                    data-column={read?.col === j}
+                    data-active={read?.col === j && read?.row === i}
                     style={{
-                      background:
-                        value == null
-                          ? "transparent"
-                          : value >= 2
-                            ? "#1c1c1a"
-                            : value >= 1
-                              ? "#656460"
-                              : value >= 0.5
-                                ? "#afaeaa"
-                                : "#deddd9",
+                      "--i": i + j,
+                      background: heatColor(value, maxRate),
                     }}
                   >
                     {value == null ? "×" : ""}
@@ -112,16 +209,17 @@ export function Matrix({ groups, dates, inspect }) {
         </div>
       </div>
       <div className="legend">
-        {["< 0.5%", "0.5–1%", "1–2%", "≥ 2%", "× Missing"].map((v, i) => (
-          <span key={v}>
-            <i
-              style={{
-                background: ["#deddd9", "#afaeaa", "#656460", "#1c1c1a"][i],
-              }}
-            />
-            {v}
-          </span>
-        ))}
+        <span>
+          0%{" "}
+          <i
+            style={{
+              width: 90,
+              background: "linear-gradient(to right,#e4e4e4,#1c1c1a)",
+            }}
+          />{" "}
+          {percent(maxRate)}
+        </span>
+        <span>× Missing</span>
       </div>
     </section>
   );
