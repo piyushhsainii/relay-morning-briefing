@@ -45,6 +45,10 @@ Run the data tests with `node --test tests/report.test.mjs`. They cover cleanup,
 
 For a production build after installation, run `node node_modules/next/dist/bin/next build --webpack` followed by `node node_modules/next/dist/bin/next start`. Set `SITE_URL` to the public origin before building for deployment if the hosting platform does not provide a Vercel domain.
 
+## Deployment
+
+Vercel watches the GitHub repository’s `main` branch. Each push triggers a production build. A successful build updates [the live dashboard](https://relay-morning-briefing.vercel.app) and its API together.
+
 ## What I would change next
 
 I would add a reconciliation view for conflicting records. An operator could inspect both October 19 entries side by side and confirm the correct service before updating the totals. The current first-row rule depends on input order.
